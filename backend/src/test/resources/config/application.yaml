@@ -1,0 +1,4 @@
+# Test-only value. Files in config/ are merged over the main application.yaml.
+labslot:
+  jwt:
+    secret: test-only-signing-secret-not-for-real-use

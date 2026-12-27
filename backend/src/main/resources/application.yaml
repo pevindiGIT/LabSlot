@@ -8,3 +8,12 @@ spring:
     password: ${DB_PASSWORD:labslot}
   jpa:
     open-in-view: false
+    hibernate:
+      # Flyway owns the schema; fail at startup if entities do not match it.
+      ddl-auto: validate
+
+labslot:
+  jwt:
+    # No default on purpose: startup fails if JWT_SECRET is missing or too short.
+    secret: ${JWT_SECRET:}
+    expiration: 60m
