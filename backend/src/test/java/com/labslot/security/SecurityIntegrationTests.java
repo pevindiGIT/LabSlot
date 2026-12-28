@@ -10,6 +10,7 @@ import java.time.ZoneOffset;
 import com.labslot.user.Role;
 import com.labslot.user.User;
 import com.labslot.user.UserRepository;
+import com.jayway.jsonpath.JsonPath;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -137,12 +138,28 @@ class SecurityIntegrationTests {
 	}
 
 	@Test
+	void tokenFromLoginOpensProtectedEndpoints() throws Exception {
+		String credentials = """
+				{"fullName":"Probe","email":"security-test@example.invalid","password":"secret123","role":"STUDENT"}
+				""";
+		assertThat(mvc.post().uri("/api/auth/register").contentType("application/json").content(credentials))
+				.hasStatus(201);
+		MvcTestResult login = mvc.post().uri("/api/auth/login").contentType("application/json")
+				.content(credentials).exchange();
+		assertThat(login).hasStatusOk();
+		String token = JsonPath.read(login.getResponse().getContentAsString(), "$.accessToken");
+
+		assertThat(get("/api/probe", token)).hasStatusOk().hasBodyTextEqualTo("security-test@example.invalid");
+	}
+
+	@Test
 	void publicEndpointsNeedNoTokenAndTolerateABadOne() {
 		assertThat(get("/api/health", null)).hasStatusOk();
 		assertThat(get("/api/health", "garbage")).hasStatusOk();
-		// Registration reaches validation; login is permitted but not implemented yet.
+		// Both reach request validation.
 		assertThat(mvc.post().uri("/api/auth/register").contentType("application/json").content("{}"))
 				.hasStatus(400);
-		assertThat(mvc.post().uri("/api/auth/login")).hasStatus(404);
+		assertThat(mvc.post().uri("/api/auth/login").contentType("application/json").content("{}")
+				.header("Authorization", "Bearer garbage")).hasStatus(400);
 	}
 }

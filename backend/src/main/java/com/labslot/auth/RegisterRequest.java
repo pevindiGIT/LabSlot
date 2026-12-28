@@ -1,9 +1,9 @@
 package com.labslot.auth;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 
 import com.labslot.user.Role;
+import com.labslot.user.User;
 
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
@@ -23,7 +23,7 @@ public record RegisterRequest(
 
 	public RegisterRequest {
 		fullName = fullName == null ? null : fullName.strip();
-		email = email == null ? null : email.strip().toLowerCase(Locale.ROOT);
+		email = User.normalizeEmail(email);
 	}
 
 	/** BCrypt accepts at most 72 bytes, and non-ASCII characters take more than one. */

@@ -74,6 +74,11 @@ public class JwtService {
 		return key;
 	}
 
+	/** How long a new token stays valid. */
+	public Duration expiration() {
+		return expiration;
+	}
+
 	public String generateToken(User user) {
 		Instant now = clock.instant();
 		JwtClaimsSet claims = JwtClaimsSet.builder()

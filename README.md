@@ -1,6 +1,6 @@
 # LabSlot
 
-Laboratory and equipment reservation system. It currently supports user registration; JWT access control is in place, but there is no login endpoint yet.
+Laboratory and equipment reservation system. It currently supports user registration; It currently supports registration, login and JWT access control.
 
 | Part     | Stack                                        |
 |----------|----------------------------------------------|
@@ -79,13 +79,30 @@ cd frontend && npm run build && npm run lint
 
 The backend tests use the configured database and roll back their data.
 
+## Log in
+
+`POST /api/auth/login`
+
+```json
+{"email": "ada@example.com", "password": "secret123"}
+```
+
+A successful login returns 200:
+
+```json
+{"accessToken": "<token>", "tokenType": "Bearer", "expiresIn": 3600,
+ "user": {"id": 1, "fullName": "Ada Lovelace", "email": "ada@example.com", "role": "STUDENT", "createdAt": "..."}}
+```
+
+An unknown email and a wrong password both return the same 401. Invalid input returns 400.
+
 ## Access control
 
 | Endpoint                  | Access              |
 |---------------------------|---------------------|
 | `GET /api/health`         | public              |
 | `POST /api/auth/register` | public              |
-| `POST /api/auth/login`    | public (not built)  |
+| `POST /api/auth/login`    | public              |
 | `/api/admin/**`           | `ADMIN`             |
 | everything else           | any signed-in user  |
 
@@ -115,7 +132,7 @@ backend/src/main/java/com/labslot/
   config/   application-wide Spring configuration
   common/   code shared by features (API error handling)
   user/     User entity, roles and repository
-  auth/     registration
+  auth/     registration and login
   security/ JWT creation, validation and request filter
   health/   GET /api/health
 frontend/src/
