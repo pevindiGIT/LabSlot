@@ -96,6 +96,10 @@ A successful login returns 200:
 
 An unknown email and a wrong password both return the same 401. Invalid input returns 400.
 
+## Current user
+
+`GET /api/auth/me` returns the signed-in user (`id`, `fullName`, `email`, `role`, `createdAt`). Without a valid token it returns 401.
+
 ## Access control
 
 | Endpoint                  | Access              |

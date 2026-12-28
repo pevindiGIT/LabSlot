@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 
 import com.labslot.user.Role;
 import com.labslot.user.User;
@@ -13,6 +14,8 @@ import com.labslot.user.UserRepository;
 import com.jayway.jsonpath.JsonPath;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -150,6 +153,37 @@ class SecurityIntegrationTests {
 		String token = JsonPath.read(login.getResponse().getContentAsString(), "$.accessToken");
 
 		assertThat(get("/api/probe", token)).hasStatusOk().hasBodyTextEqualTo("security-test@example.invalid");
+	}
+
+	@ParameterizedTest
+	@EnumSource(Role.class)
+	void meReturnsOnlyTheTokenOwnersDetails(Role role) throws Exception {
+		User user = saved(role);
+		User other = users.saveAndFlush(new User("Other", "other-test@example.invalid", "hash", Role.STUDENT));
+
+		// An id in the request is ignored.
+		MvcTestResult result = get("/api/auth/me?id=" + other.getId(), jwtService.generateToken(user));
+
+		assertThat(result).hasStatusOk();
+		Map<String, Object> body = JsonPath.read(result.getResponse().getContentAsString(), "$");
+		assertThat(body).containsOnlyKeys("id", "fullName", "email", "role", "createdAt")
+				.containsEntry("id", user.getId().intValue())
+				.containsEntry("fullName", "Probe")
+				.containsEntry("email", "security-test@example.invalid")
+				.containsEntry("role", role.name());
+	}
+
+	@Test
+	void meNeedsAValidToken() {
+		User user = saved(Role.STUDENT);
+		Clock twoHoursAgo = Clock.fixed(Instant.now().minus(Duration.ofHours(2)), ZoneOffset.UTC);
+		Duration hour = Duration.ofMinutes(60);
+
+		assertUnauthorized(get("/api/auth/me", null));
+		assertUnauthorized(get("/api/auth/me", "garbage"));
+		assertUnauthorized(get("/api/auth/me",
+				new JwtService("another-signing-secret-of-32-bytes!", hour, Clock.systemUTC()).generateToken(user)));
+		assertUnauthorized(get("/api/auth/me", new JwtService(secret, hour, twoHoursAgo).generateToken(user)));
 	}
 
 	@Test

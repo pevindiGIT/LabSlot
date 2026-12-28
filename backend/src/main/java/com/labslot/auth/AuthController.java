@@ -1,8 +1,12 @@
 package com.labslot.auth;
 
+import com.labslot.security.AuthenticatedUser;
+
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,9 +21,13 @@ public class AuthController {
 
 	private final LoginService loginService;
 
-	public AuthController(RegistrationService registrationService, LoginService loginService) {
+	private final CurrentUserService currentUserService;
+
+	public AuthController(RegistrationService registrationService, LoginService loginService,
+			CurrentUserService currentUserService) {
 		this.registrationService = registrationService;
 		this.loginService = loginService;
+		this.currentUserService = currentUserService;
 	}
 
 	@PostMapping("/register")
@@ -31,5 +39,10 @@ public class AuthController {
 	@PostMapping("/login")
 	public LoginResponse login(@Valid @RequestBody LoginRequest request) {
 		return loginService.login(request);
+	}
+
+	@GetMapping("/me")
+	public UserResponse me(@AuthenticationPrincipal AuthenticatedUser user) {
+		return currentUserService.get(user.id());
 	}
 }
