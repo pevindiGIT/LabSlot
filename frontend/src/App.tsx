@@ -1,54 +1,50 @@
-import { useEffect, useRef } from 'react'
-import { X } from 'lucide-react'
-import { Button } from './components/Button'
-import { Sidebar } from './components/Sidebar'
-import { TopNav } from './components/TopNav'
+import { useEffect } from 'react'
+import { AppShell } from './components/AppShell'
+import { buttonClass } from './components/buttonClass'
+import { ForbiddenState } from './components/States'
+import { useSession } from './lib/session'
 import { useHashRoute } from './lib/useHashRoute'
 import { pages } from './navigation'
+import { Login } from './pages/Login'
+import { Register } from './pages/Register'
+
+/** Where the route guard sends this visitor instead, or null to stay. */
+function redirectFor(path: string, signedIn: boolean) {
+  const isAuthPage = path === 'login' || path === 'register'
+  if (!signedIn) return isAuthPage ? null : 'login'
+  return pages.some((page) => page.path === path) ? null : ''
+}
 
 function App() {
-  const route = useHashRoute()
-  const { path, label, Page } = pages.find((page) => page.path === route) ?? pages[0]
-  const menu = useRef<HTMLDialogElement>(null)
-  const closeMenu = () => menu.current?.close()
+  const { path } = useHashRoute()
+  const user = useSession()
+  const redirect = redirectFor(path, user !== null)
+  const page = pages.find((candidate) => candidate.path === path)
 
   useEffect(() => {
-    document.title = `${label} · LabSlot`
+    // replace, so Back does not return to a page that only redirects again.
+    if (redirect !== null) window.location.replace(`#/${redirect}`)
+  }, [redirect])
+
+  useEffect(() => {
+    if (page) document.title = `${page.label} · LabSlot`
     window.scrollTo(0, 0)
-  }, [label])
+  }, [page])
 
-  // An open modal would keep the page inert after the window grows past the mobile layout.
-  useEffect(() => {
-    const wide = window.matchMedia('(min-width: 48rem)')
-    const close = () => menu.current?.close()
-    wide.addEventListener('change', close)
-    return () => wide.removeEventListener('change', close)
-  }, [])
+  if (redirect !== null) return null
+  if (!user) return path === 'register' ? <Register /> : <Login />
+  if (!page) return null
 
   return (
-    <div className="min-h-svh md:pl-18 lg:pl-60">
-      <aside className="fixed inset-y-0 left-0 hidden w-18 border-r border-line bg-surface md:block lg:w-60">
-        <Sidebar current={path} compact />
-      </aside>
-
-      {/* A native modal dialog traps focus and closes on Escape. */}
-      <dialog
-        ref={menu}
-        aria-label="Menu"
-        onClick={(event) => event.target === event.currentTarget && closeMenu()}
-        className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r border-line bg-surface text-ink backdrop:bg-black/50 md:hidden"
-      >
-        <Button variant="ghost" className="absolute top-4 right-3 px-2.5" onClick={closeMenu} aria-label="Close menu">
-          <X aria-hidden="true" className="size-5" />
-        </Button>
-        <Sidebar current={path} onNavigate={closeMenu} />
-      </dialog>
-
-      <TopNav onOpenMenu={() => menu.current?.showModal()} />
-      <main>
-        <Page />
-      </main>
-    </div>
+    <AppShell current={path}>
+      {page.roles.includes(user.role) ? (
+        <page.Page key={path} />
+      ) : (
+        <ForbiddenState title="You cannot open this page" action={<a href="#/" className={buttonClass()}>Go to dashboard</a>}>
+          Your account does not have access to {page.label}.
+        </ForbiddenState>
+      )}
+    </AppShell>
   )
 }
 

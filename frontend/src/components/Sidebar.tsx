@@ -1,4 +1,5 @@
-import { pages } from '../navigation'
+import { pagesFor } from '../navigation'
+import { useUser } from '../lib/session'
 
 interface SidebarProps {
   current: string
@@ -8,6 +9,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ current, compact = false, onNavigate }: SidebarProps) {
+  const { role } = useUser()
   const labelClass = compact ? 'sr-only lg:not-sr-only' : ''
   return (
     <div className="flex h-full flex-col gap-6 p-3">
@@ -17,7 +19,7 @@ export function Sidebar({ current, compact = false, onNavigate }: SidebarProps) 
       </div>
       <nav aria-label="Main">
         <ul className="space-y-1">
-          {pages.map(({ path, label, icon: Icon }) => (
+          {pagesFor(role).map(({ path, label, icon: Icon }) => (
             <li key={path}>
               <a
                 href={`#/${path}`}

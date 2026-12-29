@@ -5,7 +5,9 @@ function subscribe(onChange: () => void) {
   return () => window.removeEventListener('hashchange', onChange)
 }
 
-// shortcut: four flat pages need no router; add one when pages need URL parameters or route guards.
+// shortcut: a few flat pages need no router; add one when pages need URL parameters.
 export function useHashRoute() {
-  return useSyncExternalStore(subscribe, () => window.location.hash.replace(/^#\/?/, ''))
+  const hash = useSyncExternalStore(subscribe, () => window.location.hash.replace(/^#\/?/, ''))
+  const [path, query] = hash.split('?')
+  return { path, query: new URLSearchParams(query) }
 }
