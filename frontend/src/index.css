@@ -1,1 +1,57 @@
 @import "tailwindcss";
+
+/* Colours are variables, so the dark theme only redefines them and components need no dark: variants. */
+:root {
+  color-scheme: light;
+  --page: #f3f6f8;
+  --surface: #ffffff;
+  --ink: #16233a;
+  --muted: #52667a;
+  --line: #dbe3ea;
+  --control: #7c8fa0;
+  --brand: #0f6e6a;
+  --on-brand: #ffffff;
+  --ok: #0f6e4a;
+  --warn: #855d00;
+  --bad: #b3304a;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --page: #0e1822;
+  --surface: #152330;
+  --ink: #e6eef4;
+  --muted: #9db0c0;
+  --line: #263949;
+  --control: #6a8093;
+  --brand: #4fc1b8;
+  --on-brand: #06201e;
+  --ok: #6bd3a4;
+  --warn: #f0c25a;
+  --bad: #f592a4;
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-page text-ink antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
+  }
+}
