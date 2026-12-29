@@ -1,4 +1,4 @@
-import type { BookingStatus } from '../data/sample'
+import type { BookingStatus } from '../lib/types'
 import { Badge } from './Badge'
 
 const statuses = {

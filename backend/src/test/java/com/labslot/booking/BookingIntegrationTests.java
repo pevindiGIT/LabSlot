@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.jayway.jsonpath.JsonPath;
@@ -377,6 +378,54 @@ class BookingIntegrationTests {
 				assertThat(call(HttpMethod.PATCH, ADMIN_URI + one + action, token, null)).hasStatus(401);
 			}
 		}
+	}
+
+	private MvcTestResult availability(String token, UUID resourceId, Instant from, Instant to) {
+		return call(HttpMethod.GET, "/api/availability?from=" + from + "&to=" + to
+				+ (resourceId == null ? "" : "&resourceId=" + resourceId), token, null);
+	}
+
+	@Test
+	void availabilityShowsOnlyApprovedIntervalsAndNothingPrivate() throws Exception {
+		assertThat(approve(booked(2, 4))).hasStatusOk();
+		booked(5, 6);
+		assertThat(reject(booked(7, 8), "Lab closed")).hasStatusOk();
+		String other = jwtService.generateToken(user("viewer", Role.LECTURER));
+
+		MvcTestResult result = availability(other, resource.getId(), hour(0), hour(10));
+
+		assertThat(result).hasStatusOk();
+		List<Map<String, Object>> slots = JsonPath.read(result.getResponse().getContentAsString(), "$");
+		assertThat(slots).singleElement().satisfies(slot -> assertThat(slot)
+				.containsOnlyKeys("resourceId", "startTime", "endTime")
+				.containsEntry("startTime", hour(2).toString()));
+		// Half-open: a range that only touches the booking does not include it.
+		assertThat(availability(other, resource.getId(), hour(4), hour(10))).bodyText().isEqualTo("[]");
+		assertThat(availability(other, resource.getId(), hour(0), hour(2))).bodyText().isEqualTo("[]");
+		assertThat(availability(other, null, hour(0), hour(10))).bodyText()
+				.contains(resource.getId().toString());
+	}
+
+	@Test
+	void availabilityHidesInactiveResourcesFromAllButAdmins() throws Exception {
+		assertThat(approve(booked(2, 4))).hasStatusOk();
+		resource.setStatus(ResourceStatus.INACTIVE);
+		resources.flush();
+
+		assertThat(availability(studentToken, resource.getId(), hour(0), hour(10))).hasStatus(404);
+		assertThat(availability(studentToken, null, hour(0), hour(10))).bodyText()
+				.doesNotContain(resource.getId().toString());
+		assertThat(availability(adminToken, resource.getId(), hour(0), hour(10))).bodyText()
+				.contains(resource.getId().toString());
+	}
+
+	@Test
+	void availabilityNeedsATokenAndASensibleRange() {
+		assertThat(availability(null, null, hour(0), hour(1))).hasStatus(401);
+		assertThat(availability(studentToken, UUID.randomUUID(), hour(0), hour(1))).hasStatus(404);
+		assertThat(availability(studentToken, null, hour(1), hour(1))).hasStatus(400);
+		assertThat(availability(studentToken, null, hour(0), hour(24 * 31 + 1))).hasStatus(400);
+		assertThat(call(HttpMethod.GET, "/api/availability", studentToken, null)).hasStatus(400);
 	}
 
 	@Test

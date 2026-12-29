@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { AuthLayout } from '../components/AuthLayout'
 import { Button } from '../components/Button'
 import { Input } from '../components/Input'
-import { demoAccounts } from '../data/sample'
-import { roleLabels, signIn } from '../lib/session'
-import { useForm } from '../lib/useForm'
+import { api, ApiError } from '../lib/api'
+import { notify } from '../lib/notify'
+import { login, roleLabels } from '../lib/session'
+import { failureFrom, useForm } from '../lib/useForm'
 import { emailError, fullNameError, newPasswordError } from '../lib/validation'
 
 // ADMIN accounts cannot be self-registered.
@@ -19,11 +20,24 @@ export function Register() {
       email: emailError(email),
       password: newPasswordError(password),
     }),
-    ({ fullName, email }) => {
-      const address = email.trim().toLowerCase()
-      if (demoAccounts.some((demo) => demo.email === address)) return 'Email is already registered. Sign in instead.'
-      // The password is not kept: there is no backend to send it to yet.
-      signIn({ fullName: fullName.trim(), email: address, role })
+    async (form) => {
+      const email = form.email.trim()
+      try {
+        await api('/api/auth/register', {
+          method: 'POST',
+          body: { fullName: form.fullName.trim(), email, password: form.password, role },
+          auth: false,
+        })
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) return { message: 'Email is already registered. Sign in instead.' }
+        return failureFrom<typeof form>(error, ['fullName', 'email', 'password'], { passwordWithinByteLimit: 'password' })
+      }
+      try {
+        await login(email, form.password)
+      } catch {
+        notify('Your account was created. Sign in to continue.')
+        window.location.hash = '#/login'
+      }
     },
   )
 

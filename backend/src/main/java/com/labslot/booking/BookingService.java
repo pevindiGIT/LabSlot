@@ -1,5 +1,6 @@
 package com.labslot.booking;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,6 +38,8 @@ public class BookingService {
 	private static final Instant EARLIEST_FILTER = Instant.parse("0001-01-01T00:00:00Z");
 
 	private static final Instant LATEST_FILTER = Instant.parse("9999-12-31T00:00:00Z");
+
+	private static final Duration LONGEST_AVAILABILITY_RANGE = Duration.ofDays(31);
 
 	private final BookingRepository bookings;
 
@@ -111,6 +114,20 @@ public class BookingService {
 		Booking booking = find(bookingId);
 		requireOwner(booking, userId);
 		return BookingResponse.from(booking);
+	}
+
+	/** Only administrators see inactive resources; to others they are missing, as when browsing. */
+	public List<AvailabilitySlot> availability(UUID resourceId, Instant from, Instant to, boolean admin) {
+		checkRange(from, to);
+		if (Duration.between(from, to).compareTo(LONGEST_AVAILABILITY_RANGE) > 0) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The range can be at most 31 days");
+		}
+		if (resourceId != null) {
+			resources.findById(resourceId)
+					.filter(resource -> admin || resource.getStatus() == ResourceStatus.ACTIVE)
+					.orElseThrow(ResourceNotFoundException::new);
+		}
+		return bookings.findApprovedSlots(resourceId, from, to, !admin);
 	}
 
 	/** Null filters are ignored. The date range selects bookings that overlap [from, to). */

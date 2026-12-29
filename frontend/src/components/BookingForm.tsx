@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { api } from '../lib/api'
 import { toDateValue } from '../lib/format'
 import { notify } from '../lib/notify'
-import { useUser } from '../lib/session'
-import { CONFLICT, createBooking, findConflict, useData } from '../lib/store'
-import { useForm } from '../lib/useForm'
+import type { Entry } from '../lib/schedule'
+import type { Booking } from '../lib/types'
+import { invalidate } from '../lib/useApi'
+import { failureFrom, useForm } from '../lib/useForm'
 import { bookingErrors, lengthError, toDate } from '../lib/validation'
 import { Button } from './Button'
 import { Input, Textarea } from './Input'
@@ -13,35 +15,48 @@ interface BookingFormProps {
   date: string
   /** Keeps the availability view on the day being booked. */
   onDateChange: (date: string) => void
+  /** That day's occupancy, for a warning before sending. The server makes the decision. */
+  entries: Entry[]
 }
 
-export function BookingForm({ resourceId, date, onDateChange }: BookingFormProps) {
-  const user = useUser()
-  const { bookings } = useData()
+export function BookingForm({ resourceId, date, onDateChange, entries }: BookingFormProps) {
   const [today] = useState(() => toDateValue(new Date()))
-  const { values, field, onSubmit, tried, pending, failure } = useForm(
+  const { values, field, onSubmit, tried, pending, failure, fieldErrors } = useForm(
     { from: '', to: '', purpose: '' },
     (form) => ({ ...bookingErrors({ ...form, date }), purpose: lengthError(form.purpose, 'the purpose', 5, 500) }),
-    (form) => {
-      const result = createBooking(user, {
-        resourceId,
-        start: toDate(date, form.from),
-        end: toDate(date, form.to),
-        purpose: form.purpose.trim(),
-      })
-      if ('error' in result) return result.error
-      notify(`${result.booking.reference} requested. It is waiting for approval.`)
-      window.location.hash = `#/bookings/${result.booking.reference}`
+    async (form) => {
+      try {
+        const booking = await api<Booking>('/api/bookings', {
+          method: 'POST',
+          body: {
+            resourceId,
+            startTime: toDate(date, form.from).toISOString(),
+            endTime: toDate(date, form.to).toISOString(),
+            purpose: form.purpose.trim(),
+          },
+        })
+        notify(`${booking.reference} requested. It is waiting for approval.`)
+        invalidate()
+        window.location.hash = `#/bookings/${booking.id}`
+      } catch (error) {
+        // A conflict or a deactivation: refresh what is on screen.
+        invalidate()
+        return failureFrom<typeof form>(error, ['from', 'to', 'purpose'], {
+          startTime: 'from',
+          endTime: 'to',
+          endAfterStart: 'to',
+          endWithinRange: 'to',
+        })
+      }
     },
   )
-  // Warns while the times are chosen; submitting checks again.
   const clash =
     date && values.from && values.to > values.from
-      ? findConflict(bookings, resourceId, toDate(date, values.from), toDate(date, values.to))
-      : undefined
+      ? entries.some((entry) => entry.kind !== 'pending' && entry.start < toDate(date, values.to) && entry.end > toDate(date, values.from))
+      : false
   // Shown once submitting has been tried, like the other fields.
   const dateError = tried ? bookingErrors({ ...values, date }).date : undefined
-  const problem = failure ?? (clash ? CONFLICT : undefined)
+  const problem = failure ?? (clash ? 'The resource is already booked for this time.' : undefined)
 
   return (
     <form noValidate onSubmit={onSubmit} className="space-y-4">
@@ -52,8 +67,8 @@ export function BookingForm({ resourceId, date, onDateChange }: BookingFormProps
         <Input label="End time" type="time" {...field('to')} />
       </div>
       <Textarea label="Purpose" hint="5 to 500 characters." {...field('purpose')} />
-      {problem && (
-        <p role="alert" className="rounded-lg bg-bad/10 px-3 py-2 text-sm text-bad">{problem} Choose another time.</p>
+      {(problem || fieldErrors) && (
+        <p role="alert" className="rounded-lg bg-bad/10 px-3 py-2 text-sm text-bad">{problem ?? 'The server rejected these details.'}</p>
       )}
       <Button type="submit" className="w-full" disabled={pending}>{pending ? 'Sending request…' : 'Request booking'}</Button>
     </form>

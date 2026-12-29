@@ -2,22 +2,20 @@ import { useState } from 'react'
 import { BookingList } from '../components/BookingList'
 import { buttonClass } from '../components/buttonClass'
 import { Card } from '../components/Card'
-import { DayTimeline } from '../components/DayTimeline'
 import { PageLayout } from '../components/PageLayout'
 import { AsyncContent, EmptyState } from '../components/States'
 import { Stats } from '../components/Stats'
 import { StatusOverview } from '../components/StatusOverview'
-import { toDateValue } from '../lib/format'
-import { useData } from '../lib/store'
-import { useSample } from '../lib/useSample'
+import { TodayCard } from '../components/TodayCard'
+import type { Booking, Page } from '../lib/types'
+import { useApi, useCount } from '../lib/useApi'
 
 export function AdminDashboard() {
-  const { bookings, resources } = useData()
-  const [now] = useState(() => new Date())
-  const { status, items, retry } = useSample(
-    bookings.filter((booking) => booking.status === 'PENDING').sort((a, b) => a.start.getTime() - b.start.getTime()),
-  )
-  const active = resources.filter((resource) => resource.status === 'ACTIVE')
+  const [now] = useState(() => new Date().toISOString())
+  const pending = useApi<Page<Booking>>('/api/admin/bookings?status=PENDING&sort=startTime,asc&size=5')
+  const upcoming = useCount(`/api/admin/bookings?status=APPROVED&from=${now}`)
+  const active = useCount('/api/admin/resources?status=ACTIVE')
+  const inactive = useCount('/api/admin/resources?status=INACTIVE')
 
   return (
     <PageLayout
@@ -28,29 +26,28 @@ export function AdminDashboard() {
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <Card title="Waiting for review" className="lg:col-span-2">
           <AsyncContent
-            status={status}
-            onRetry={retry}
-            isEmpty={items.length === 0}
+            status={pending.status}
+            message={pending.message}
+            onRetry={pending.retry}
+            isEmpty={pending.data?.content.length === 0}
             empty={<EmptyState title="All caught up">No booking requests are waiting.</EmptyState>}
           >
-            <BookingList bookings={items} />
+            <BookingList bookings={pending.data?.content ?? []} />
           </AsyncContent>
         </Card>
         <div className="space-y-6">
           <Stats
             items={[
-              { label: 'Pending requests', value: status === 'ready' ? items.length : '–' },
-              { label: 'Upcoming approved', value: bookings.filter((booking) => booking.status === 'APPROVED' && booking.end > now).length },
-              { label: 'Active resources', value: active.length },
-              { label: 'Inactive resources', value: resources.length - active.length },
+              { label: 'Pending requests', value: pending.data?.totalElements ?? '–' },
+              { label: 'Upcoming approved', value: upcoming ?? '–' },
+              { label: 'Active resources', value: active ?? '–' },
+              { label: 'Inactive resources', value: inactive ?? '–' },
             ]}
           />
-          <StatusOverview bookings={bookings} />
+          <StatusOverview />
         </div>
       </div>
-      <Card title="Today across the labs">
-        <DayTimeline resources={active} day={toDateValue(now)} />
-      </Card>
+      <TodayCard />
     </PageLayout>
   )
 }

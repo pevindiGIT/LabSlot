@@ -1,6 +1,7 @@
 package com.labslot.booking;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,6 +26,15 @@ public interface BookingRepository extends JpaRepository<Booking, UUID>, JpaSpec
 	/** Reads only the id, so the booking itself is first loaded after its resource is locked. */
 	@Query("select b.resource.id from Booking b where b.id = :bookingId")
 	Optional<UUID> findResourceId(UUID bookingId);
+
+	/** Approved intervals overlapping [from, to), of one resource or all, optionally of active resources only. */
+	@Query("""
+			select new com.labslot.booking.AvailabilitySlot(b.resource.id, b.startTime, b.endTime) from Booking b
+			where b.status = com.labslot.booking.BookingStatus.APPROVED and b.startTime < :to and b.endTime > :from
+			  and (:resourceId is null or b.resource.id = :resourceId)
+			  and (:activeOnly = false or b.resource.status = com.labslot.resource.ResourceStatus.ACTIVE)
+			order by b.startTime""")
+	List<AvailabilitySlot> findApprovedSlots(UUID resourceId, Instant from, Instant to, boolean activeOnly);
 
 	@Query(value = "select nextval('booking_reference_seq')", nativeQuery = true)
 	long nextReferenceNumber();

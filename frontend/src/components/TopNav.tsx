@@ -1,6 +1,5 @@
 import { LogOut, Menu } from 'lucide-react'
 import { roleLabels, signOut, useUser } from '../lib/session'
-import { Badge } from './Badge'
 import { Button } from './Button'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -13,7 +12,6 @@ export function TopNav({ onOpenMenu }: { onOpenMenu: () => void }) {
       <Button variant="ghost" className="px-2.5 md:hidden" onClick={onOpenMenu} aria-label="Open menu">
         <Menu aria-hidden="true" className="size-5" />
       </Button>
-      <Badge tone="warn">Sample data</Badge>
       <ThemeToggle className="ml-auto" />
       <a href="#/profile" className="flex min-w-0 items-center gap-2.5 rounded-lg">
         <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-brand text-sm font-semibold text-on-brand">

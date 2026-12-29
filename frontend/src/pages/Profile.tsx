@@ -13,7 +13,7 @@ export function Profile() {
           <Input label="Full name" value={user.fullName} readOnly />
           <Input label="Email" type="email" value={user.email} readOnly />
           <Input label="Role" value={roleLabels[user.role]} readOnly />
-          <p className="text-sm text-muted">This is a preview account. Details cannot be edited.</p>
+          <p className="text-sm text-muted">Account details cannot be changed here.</p>
           <Button variant="secondary" onClick={signOut}>Sign out</Button>
         </div>
       </Card>

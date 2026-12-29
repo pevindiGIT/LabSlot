@@ -100,6 +100,30 @@ An unknown email and a wrong password both return the same 401. Invalid input re
 
 `GET /api/auth/me` returns the signed-in user (`id`, `fullName`, `email`, `role`, `createdAt`). Without a valid token it returns 401.
 
+## Web app
+
+With the backend and frontend running, open http://localhost:5173. Register as a student or lecturer, or sign in.
+
+There is no way to register an administrator. Register an ordinary account, then promote it:
+
+```sh
+docker compose exec postgres psql -U labslot -d labslot -c "UPDATE users SET role = 'ADMIN' WHERE email = 'you@example.edu';"
+```
+
+The app keeps the access token in `sessionStorage`, so it lasts until the tab closes or the token expires (60 minutes), and then asks you to sign in again. There is no refresh token and no logout endpoint: signing out discards the token in the browser.
+
+The frontend calls relative `/api` URLs and the backend sends no CORS headers. In production, serve both from one origin, with a reverse proxy sending `/api` to the backend. Add a Content Security Policy there, because scripts on the page can read the token.
+
+## Availability
+
+`GET /api/availability?from=2027-03-01T00:00:00Z&to=2027-03-02T00:00:00Z&resourceId=<uuid>` returns the `APPROVED` intervals that overlap the range, for any signed-in user:
+
+```json
+[{"resourceId": "3f0c8b1e-6a4d-4c55-9a57-0f4f1f4c2b7a", "startTime": "2027-03-01T09:00:00Z", "endTime": "2027-03-01T11:00:00Z"}]
+```
+
+It says nothing about who booked or why. `from` and `to` are required and at most 31 days apart. Without `resourceId` it covers every resource. Only an `ADMIN` sees inactive resources; for others an inactive `resourceId` is a 404.
+
 ## Resources
 
 A resource is a lab or a piece of equipment. Admins create and edit resources and switch them between `ACTIVE` and `INACTIVE`. There is no delete. All endpoints need a token.

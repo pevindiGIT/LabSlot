@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { BookingList } from '../components/BookingList'
 import { buttonClass } from '../components/buttonClass'
 import { Card } from '../components/Card'
-import { DayTimeline } from '../components/DayTimeline'
 import { PageLayout } from '../components/PageLayout'
 import { AsyncContent, EmptyState } from '../components/States'
 import { Stats } from '../components/Stats'
-import { formatDay, toDateValue } from '../lib/format'
+import { TodayCard } from '../components/TodayCard'
+import { formatDay } from '../lib/format'
 import { useUser } from '../lib/session'
-import { useData } from '../lib/store'
-import { useSample } from '../lib/useSample'
+import type { Booking, Page } from '../lib/types'
+import { useApi, useCount } from '../lib/useApi'
 
 // Students and lecturers have the same permissions, so they share a layout with different wording.
 const wording = {
@@ -22,12 +22,16 @@ export function MemberDashboard() {
   const text = wording[user.role === 'LECTURER' ? 'LECTURER' : 'STUDENT']
   // Read once when the page opens; render must stay pure.
   const [now] = useState(() => new Date())
-  const { bookings, resources } = useData()
-  const { status, items, retry } = useSample(bookings.filter((booking) => booking.user.email === user.email))
-  const upcoming = items
-    .filter((booking) => booking.end > now && (booking.status === 'APPROVED' || booking.status === 'PENDING'))
-    .sort((a, b) => a.start.getTime() - b.start.getTime())
-  const count = (value: number) => (status === 'ready' ? value : '–')
+  const upcomingPath = (status: string) => `/api/bookings/my?status=${status}&from=${now.toISOString()}&sort=startTime,asc&size=5`
+  const approved = useApi<Page<Booking>>(upcomingPath('APPROVED'))
+  const pending = useApi<Page<Booking>>(upcomingPath('PENDING'))
+  const completed = useCount('/api/bookings/my?status=COMPLETED')
+
+  const failed = approved.status === 'error' ? approved : pending.status === 'error' ? pending : undefined
+  const total = approved.data && pending.data ? approved.data.totalElements + pending.data.totalElements : undefined
+  const upcoming = [...(approved.data?.content ?? []), ...(pending.data?.content ?? [])]
+    .sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
+    .slice(0, 5)
 
   return (
     <PageLayout
@@ -35,14 +39,16 @@ export function MemberDashboard() {
       description={`Today is ${formatDay(now)}. ${text.hint}`}
       actions={<a href="#/resources" className={buttonClass()}>Browse resources</a>}
     >
-      <Card title="Today across the labs">
-        <DayTimeline resources={resources.filter((resource) => resource.status === 'ACTIVE')} day={toDateValue(now)} />
-      </Card>
+      <TodayCard />
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title={text.list} className="lg:col-span-2" action={<a href="#/bookings" className="text-sm font-medium text-brand hover:underline">View all bookings</a>}>
           <AsyncContent
-            status={status}
-            onRetry={retry}
+            status={failed ? 'error' : total === undefined ? 'loading' : 'ready'}
+            message={failed?.message}
+            onRetry={() => {
+              approved.retry()
+              pending.retry()
+            }}
             isEmpty={upcoming.length === 0}
             empty={<EmptyState title="Nothing booked yet">Browse the resources to find a lab or instrument.</EmptyState>}
           >
@@ -51,9 +57,9 @@ export function MemberDashboard() {
         </Card>
         <Stats
           items={[
-            { label: text.count, value: count(upcoming.length) },
-            { label: 'Awaiting approval', value: count(items.filter((booking) => booking.status === 'PENDING').length) },
-            { label: 'Completed', value: count(items.filter((booking) => booking.status === 'COMPLETED').length) },
+            { label: text.count, value: total ?? '–' },
+            { label: 'Awaiting approval', value: pending.data?.totalElements ?? '–' },
+            { label: 'Completed', value: completed ?? '–' },
           ]}
         />
       </div>

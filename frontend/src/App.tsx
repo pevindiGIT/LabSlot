@@ -1,8 +1,10 @@
 import { useEffect } from 'react'
 import { AppShell } from './components/AppShell'
+import { Button } from './components/Button'
 import { buttonClass } from './components/buttonClass'
-import { ForbiddenState } from './components/States'
-import { useSession } from './lib/session'
+import { ErrorState, ForbiddenState, LoadingState } from './components/States'
+import { Toaster } from './components/Toaster'
+import { restoreSession, signOut, useSession } from './lib/session'
 import { useHashRoute } from './lib/useHashRoute'
 import { pages } from './navigation'
 import { Login } from './pages/Login'
@@ -15,10 +17,15 @@ function redirectFor(section: string, signedIn: boolean) {
   return pages.some((page) => page.path === section) ? null : ''
 }
 
-function App() {
+// Once per page load, outside React so that it cannot run twice.
+restoreSession()
+
+function Screen() {
   const { path, section } = useHashRoute()
-  const user = useSession()
-  const redirect = redirectFor(section, user !== null)
+  const { status, user } = useSession()
+  // Nothing is decided until a stored token has been checked.
+  const settled = status === 'anonymous' || status === 'signedIn'
+  const redirect = settled ? redirectFor(section, user !== null) : null
   const page = pages.find((candidate) => candidate.path === section)
 
   useEffect(() => {
@@ -31,6 +38,20 @@ function App() {
     window.scrollTo(0, 0)
   }, [page, path])
 
+  if (!settled) {
+    return (
+      <main className="mx-auto max-w-md space-y-4 p-8">
+        {status === 'checking' ? (
+          <LoadingState />
+        ) : (
+          <>
+            <ErrorState onRetry={restoreSession} message="The server could not be reached." />
+            <Button variant="ghost" className="w-full" onClick={signOut}>Sign out</Button>
+          </>
+        )}
+      </main>
+    )
+  }
   if (redirect !== null) return null
   if (!user) return section === 'register' ? <Register /> : <Login />
   if (!page) return null
@@ -45,6 +66,15 @@ function App() {
         </ForbiddenState>
       )}
     </AppShell>
+  )
+}
+
+function App() {
+  return (
+    <>
+      <Screen />
+      <Toaster />
+    </>
   )
 }
 

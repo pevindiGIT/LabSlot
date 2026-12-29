@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import type { Booking } from '../data/sample'
+import { useRef, useState } from 'react'
+import { api, ApiError, errorMessage } from '../lib/api'
 import { formatDay, formatTimeRange } from '../lib/format'
 import { notify } from '../lib/notify'
 import { useUser } from '../lib/session'
-import { approveBooking, cancelBooking, canCancel, canComplete, completeBooking, rejectBooking, useData } from '../lib/store'
+import type { Booking } from '../lib/types'
+import { invalidate } from '../lib/useApi'
 import { lengthError } from '../lib/validation'
 import { Button } from './Button'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -18,20 +19,22 @@ const actions = {
   complete: { button: 'Mark completed', title: 'Mark as completed?', confirm: 'Mark completed', done: 'completed' },
 }
 
-/** The buttons this user may use on this booking, each behind a confirmation. */
+/** The actions that make sense for this booking. The server decides whether each one is allowed. */
 export function BookingActions({ booking }: { booking: Booking }) {
   const user = useUser()
-  const { resources } = useData()
   const [now] = useState(() => new Date())
   const [open, setOpen] = useState<Action | null>(null)
   const [reason, setReason] = useState('')
   const [reasonError, setReasonError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const sending = useRef(false)
+  const start = new Date(booking.startTime)
 
   const available: Action[] = []
   if (user.role === 'ADMIN') {
     if (booking.status === 'PENDING') available.push('approve', 'reject')
-    if (canComplete(booking, now)) available.push('complete')
-  } else if (booking.user.email === user.email && canCancel(booking, now)) {
+    if (booking.status === 'APPROVED' && new Date(booking.endTime) <= now) available.push('complete')
+  } else if (booking.userId === user.id && (booking.status === 'PENDING' || (booking.status === 'APPROVED' && start > now))) {
     available.push('cancel')
   }
 
@@ -41,22 +44,33 @@ export function BookingActions({ booking }: { booking: Booking }) {
     setReasonError(undefined)
   }
 
-  function confirm(action: Action) {
+  async function confirm(action: Action) {
     if (action === 'reject') {
       const error = lengthError(reason, 'a reason', 5, 500)
       setReasonError(error)
       if (error) return
     }
-    const run = {
-      cancel: () => cancelBooking(booking.reference),
-      approve: () => approveBooking(booking.reference, user),
-      reject: () => rejectBooking(booking.reference, user, reason.trim()),
-      complete: () => completeBooking(booking.reference),
-    }[action]
-    const failure = run()
-    close()
-    if (failure) notify(`${booking.reference}: ${failure}`, true)
-    else notify(`${booking.reference} ${actions[action].done}.`)
+    if (sending.current) return
+    sending.current = true
+    setBusy(true)
+    const base = user.role === 'ADMIN' ? '/api/admin/bookings' : '/api/bookings'
+    try {
+      await api(`${base}/${booking.id}/${action}`, { method: 'PATCH', body: action === 'reject' ? { reason: reason.trim() } : undefined })
+      close()
+      notify(`${booking.reference} ${actions[action].done}.`)
+    } catch (error) {
+      if (error instanceof ApiError && error.fields.reason) {
+        setReasonError(error.fields.reason)
+        return
+      }
+      close()
+      notify(`${booking.reference}: ${errorMessage(error)}`, true)
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
+    // Also after a refusal: it usually means the booking changed elsewhere.
+    invalidate()
   }
 
   if (available.length === 0) return null
@@ -69,10 +83,9 @@ export function BookingActions({ booking }: { booking: Booking }) {
         </Button>
       ))}
       {open && (
-        <ConfirmDialog title={actions[open].title} confirmLabel={actions[open].confirm} onConfirm={() => confirm(open)} onClose={close}>
+        <ConfirmDialog title={actions[open].title} confirmLabel={actions[open].confirm} busy={busy} onConfirm={() => confirm(open)} onClose={close}>
           <p>
-            {booking.reference}: {resources.find((resource) => resource.id === booking.resourceId)?.name} on{' '}
-            {formatDay(booking.start)}, {formatTimeRange(booking.start, booking.end)}, for {booking.user.fullName}.
+            {booking.reference}: {booking.resourceName} on {formatDay(start)}, {formatTimeRange(start, new Date(booking.endTime))}, for {booking.userName}.
           </p>
           {open === 'reject' && (
             <Textarea

@@ -1,7 +1,7 @@
-import type { Booking, Resource } from '../data/sample'
-import { toDateValue } from '../lib/format'
+import type { Entry, useDaySchedule } from '../lib/schedule'
 import { useUser } from '../lib/session'
-import { useData } from '../lib/store'
+import type { Resource } from '../lib/types'
+import { ErrorState, LoadingState } from './States'
 
 const OPEN = 8
 const CLOSE = 18
@@ -19,27 +19,28 @@ const hourOf = (date: Date) => date.getHours() + date.getMinutes() / 60
 const clock = (hour: number) =>
   `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.round((hour % 1) * 60)).padStart(2, '0')}`
 
+/** Clamps an entry to the opening hours of its day; one that began or ends on another day fills that side. */
+function span(entry: Entry, day: string) {
+  const midnight = new Date(`${day}T00:00`)
+  const from = entry.start < midnight ? OPEN : Math.max(OPEN, hourOf(entry.start))
+  const to = entry.end.getDate() !== midnight.getDate() ? CLOSE : Math.min(CLOSE, hourOf(entry.end))
+  return to > from ? { from, to } : null
+}
+
 interface DayTimelineProps {
   resources: Resource[]
   /** yyyy-mm-dd */
   day: string
+  schedule: ReturnType<typeof useDaySchedule>
 }
 
 /** Occupancy of each resource on one day, between the opening hours. */
-export function DayTimeline({ resources, day }: DayTimelineProps) {
-  const user = useUser()
-  const { bookings } = useData()
-  const isAdmin = user.role === 'ADMIN'
-  const mine = (booking: Booking) => booking.user.email === user.email
+export function DayTimeline({ resources, day, schedule }: DayTimelineProps) {
+  const isAdmin = useUser().role === 'ADMIN'
+  if (schedule.status === 'loading') return <LoadingState />
+  if (schedule.status === 'error') return <ErrorState onRetry={schedule.retry} message={schedule.message} />
 
-  // Others' pending requests are visible to administrators only.
-  const shown = bookings.filter(
-    (booking) =>
-      toDateValue(booking.start) === day &&
-      (booking.status === 'APPROVED' || booking.status === 'COMPLETED' || (booking.status === 'PENDING' && (isAdmin || mine(booking)))),
-  )
-  const kindOf = (booking: Booking) => (booking.status === 'PENDING' ? 'pending' : mine(booking) ? 'yours' : 'booked')
-  const describe = (booking: Booking) => `${kinds[kindOf(booking)].label}, ${clock(hourOf(booking.start))} to ${clock(hourOf(booking.end))}`
+  const describe = (entry: Entry) => `${kinds[entry.kind].label}, ${clock(hourOf(entry.start))} to ${clock(hourOf(entry.end))}`
   const legend = Object.entries(kinds).filter(([kind]) => kind !== 'yours' || !isAdmin)
 
   return (
@@ -56,20 +57,21 @@ export function DayTimeline({ resources, day }: DayTimelineProps) {
                   {resource.name}
                 </a>
                 <ul className="relative h-7 flex-1">
-                  {shown
-                    .filter((booking) => booking.resourceId === resource.id && hourOf(booking.start) < CLOSE && hourOf(booking.end) > OPEN)
-                    .map((booking) => {
-                      const from = Math.max(OPEN, hourOf(booking.start))
-                      const to = Math.min(CLOSE, hourOf(booking.end))
+                  {schedule.entries
+                    .filter((entry) => entry.resourceId === resource.id)
+                    .map((entry) => {
+                      const shown = span(entry, day)
                       return (
-                        <li
-                          key={booking.reference}
-                          title={describe(booking)}
-                          className={`absolute inset-y-0 rounded-md ${kinds[kindOf(booking)].className}`}
-                          style={{ left: `${percent(from)}%`, width: `calc(${percent(to) - percent(from)}% - 2px)` }}
-                        >
-                          <span className="sr-only">{describe(booking)}</span>
-                        </li>
+                        shown && (
+                          <li
+                            key={`${entry.kind} ${entry.start.getTime()} ${entry.end.getTime()}`}
+                            title={describe(entry)}
+                            className={`absolute inset-y-0 rounded-md ${kinds[entry.kind].className}`}
+                            style={{ left: `${percent(shown.from)}%`, width: `calc(${percent(shown.to) - percent(shown.from)}% - 2px)` }}
+                          >
+                            <span className="sr-only">{describe(entry)}</span>
+                          </li>
+                        )
                       )
                     })}
                 </ul>

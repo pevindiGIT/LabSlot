@@ -1,6 +1,6 @@
 import { CircleAlert, Inbox, Lock } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { LoadStatus } from '../lib/useSample'
+import type { LoadStatus } from '../lib/useApi'
 import { Button } from './Button'
 
 export function LoadingState() {
@@ -35,11 +35,11 @@ export const EmptyState = (props: MessageProps) => <Message icon={Inbox} {...pro
 
 export const ForbiddenState = (props: MessageProps) => <Message icon={Lock} {...props} />
 
-export function ErrorState({ onRetry }: { onRetry: () => void }) {
+export function ErrorState({ onRetry, message }: { onRetry: () => void; message?: string }) {
   return (
     <div role="alert">
       <Message icon={CircleAlert} title="This did not load" action={<Button variant="secondary" onClick={onRetry}>Try again</Button>}>
-        Check your connection and try again.
+        {message ?? 'Check your connection and try again.'}
       </Message>
     </div>
   )
@@ -47,6 +47,7 @@ export function ErrorState({ onRetry }: { onRetry: () => void }) {
 
 interface AsyncContentProps {
   status: LoadStatus
+  message?: string
   onRetry: () => void
   isEmpty: boolean
   empty: ReactNode
@@ -54,8 +55,8 @@ interface AsyncContentProps {
 }
 
 /** Shows exactly one of loading, error, empty or content. */
-export function AsyncContent({ status, onRetry, isEmpty, empty, children }: AsyncContentProps) {
+export function AsyncContent({ status, message, onRetry, isEmpty, empty, children }: AsyncContentProps) {
   if (status === 'loading') return <LoadingState />
-  if (status === 'error') return <ErrorState onRetry={onRetry} />
+  if (status === 'error') return <ErrorState onRetry={onRetry} message={message} />
   return isEmpty ? empty : children
 }

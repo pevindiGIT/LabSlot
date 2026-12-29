@@ -2,7 +2,6 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { Button } from './Button'
 import { Sidebar } from './Sidebar'
-import { Toaster } from './Toaster'
 import { TopNav } from './TopNav'
 
 export function AppShell({ current, children }: { current: string; children: ReactNode }) {
@@ -38,7 +37,6 @@ export function AppShell({ current, children }: { current: string; children: Rea
 
       <TopNav onOpenMenu={() => menu.current?.showModal()} />
       <main>{children}</main>
-      <Toaster />
     </div>
   )
 }

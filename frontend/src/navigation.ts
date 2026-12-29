@@ -1,5 +1,5 @@
 import { CalendarCheck, ClipboardList, FlaskConical, LayoutDashboard, UserRound } from 'lucide-react'
-import type { Role } from './lib/session'
+import type { Role } from './lib/types'
 import { Bookings } from './pages/Bookings'
 import { Dashboard } from './pages/Dashboard'
 import { Profile } from './pages/Profile'

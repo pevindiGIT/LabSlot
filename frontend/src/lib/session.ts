@@ -1,53 +1,70 @@
-import { useSyncExternalStore } from 'react'
-
-export type Role = 'STUDENT' | 'LECTURER' | 'ADMIN'
-
-export interface User {
-  fullName: string
-  email: string
-  role: Role
-}
+import { api, ApiError, hasToken, setAuthFailureHandler, setToken } from './api'
+import { createStore } from './createStore'
+import { noticeStore, notify } from './notify'
+import type { Role, User } from './types'
 
 export const roleLabels: Record<Role, string> = { STUDENT: 'Student', LECTURER: 'Lecturer', ADMIN: 'Administrator' }
 
-// UI-only sign-in: anyone can edit this storage, so the backend must enforce every permission.
-const KEY = 'labslot-preview-user'
+interface Session {
+  status: 'checking' | 'unreachable' | 'anonymous' | 'signedIn'
+  user: User | null
+}
 
-function load(): User | null {
+const anonymous: Session = { status: 'anonymous', user: null }
+
+const store = createStore<Session>(hasToken() ? { status: 'checking', user: null } : anonymous)
+
+export const useSession = store.use
+
+const me = () => api<User>('/api/auth/me')
+
+/** Loads the user behind a stored token, after a reload. */
+export async function restoreSession() {
+  if (!hasToken()) return
+  store.set({ status: 'checking', user: null })
   try {
-    const stored = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as User | null
-    return stored && Object.hasOwn(roleLabels, stored.role) ? stored : null
-  } catch {
-    return null
+    store.set({ status: 'signedIn', user: await me() })
+  } catch (error) {
+    // A 401 has already ended the session. Anything else may be temporary, so the token is kept.
+    if (!(error instanceof ApiError && error.status === 401)) store.set({ status: 'unreachable', user: null })
   }
 }
 
-let current = load()
-const listeners = new Set<() => void>()
-
-function set(user: User | null) {
-  current = user
+export async function login(email: string, password: string) {
+  const { accessToken } = await api<{ accessToken: string }>('/api/auth/login', { method: 'POST', body: { email, password }, auth: false })
+  setToken(accessToken)
   try {
-    if (user) sessionStorage.setItem(KEY, JSON.stringify(user))
-    else sessionStorage.removeItem(KEY)
-  } catch {
-    // Storage can be blocked; the session then lasts until reload.
+    store.set({ status: 'signedIn', user: await me() })
+    // Drops an earlier "session has ended" message.
+    noticeStore.set(null)
+  } catch (error) {
+    setToken(null)
+    throw error
   }
-  listeners.forEach((listener) => listener())
 }
 
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+/** The backend keeps no sessions and has no logout endpoint: signing out discards the token. */
+export function signOut() {
+  setToken(null)
+  store.set(anonymous)
 }
 
-export const signIn = (user: User) => set(user)
-export const signOut = () => set(null)
-export const useSession = () => useSyncExternalStore(subscribe, () => current)
+setAuthFailureHandler((status) => {
+  if (status === 401) {
+    signOut()
+    notify('Your session has ended. Sign in again.', true)
+  } else if (store.get().user) {
+    // The role may have changed since sign-in.
+    me().then(
+      (user) => store.get().user && store.set({ status: 'signedIn', user }),
+      () => {},
+    )
+  }
+})
 
 /** For pages behind the route guard, where a user always exists. */
 export function useUser() {
-  const user = useSession()
+  const { user } = useSession()
   if (!user) throw new Error('This page needs a signed-in user')
   return user
 }
