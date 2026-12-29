@@ -19,13 +19,14 @@ export interface Resource {
 export interface Booking {
   reference: string
   user: User
-  resourceName: string
-  location: string
+  resourceId: string
   start: Date
   end: Date
   purpose: string
   status: BookingStatus
   rejectionReason?: string
+  reviewedBy?: string
+  reviewedAt?: Date
 }
 
 export const DEMO_PASSWORD = 'labslot123'
@@ -36,7 +37,7 @@ const admin: User = { fullName: 'Kavindi Fernando', email: 'admin@example.edu', 
 
 export const demoAccounts = [student, lecturer, admin]
 
-export const resources: Resource[] = [
+export const seedResources: Resource[] = [
   { id: 'chem', name: 'Chemistry Lab 2', description: 'Fume hoods and wet benches for synthesis work.', type: 'LAB', location: 'Science Block, Level 2', capacity: 32, quantity: 1, status: 'ACTIVE' },
   { id: 'elec', name: 'Electronics Lab', description: 'Soldering stations, bench supplies and signal generators.', type: 'LAB', location: 'Engineering Block, Level 1', capacity: 24, quantity: 1, status: 'ACTIVE' },
   { id: 'net', name: 'Networking Lab', description: 'Racked routers and switches for practical sessions.', type: 'LAB', location: 'Computing Block, Level 3', capacity: 40, quantity: 1, status: 'ACTIVE' },
@@ -54,37 +55,32 @@ function at(days: number, hour: number) {
   return date
 }
 
-export const bookings: Booking[] = [
-  { reference: 'BK-000148', user: student, resourceName: 'Electronics Lab', location: 'Engineering Block, Level 1', start: at(0, 14), end: at(0, 16), purpose: 'Amplifier circuit measurements', status: 'APPROVED' },
-  { reference: 'BK-000152', user: student, resourceName: 'UV-Vis Spectrophotometer', location: 'Science Block, Level 2', start: at(2, 10), end: at(2, 11.5), purpose: 'Absorbance curves for the kinetics report', status: 'PENDING' },
-  { reference: 'BK-000155', user: student, resourceName: '3D Printer', location: 'Design Studio', start: at(5, 9), end: at(5, 12), purpose: 'Enclosure prototype for the final-year project', status: 'PENDING' },
-  { reference: 'BK-000131', user: student, resourceName: 'Chemistry Lab 2', location: 'Science Block, Level 2', start: at(-6, 13), end: at(-6, 15), purpose: 'Titration practice', status: 'COMPLETED' },
-  { reference: 'BK-000127', user: student, resourceName: 'Networking Lab', location: 'Computing Block, Level 3', start: at(-9, 9), end: at(-9, 11), purpose: 'Routing exercise with project group', status: 'REJECTED', rejectionReason: 'The lab was reserved for an examination.' },
-  { reference: 'BK-000119', user: student, resourceName: 'Digital Oscilloscope', location: 'Engineering Block, Level 1', start: at(-12, 15), end: at(-12, 16), purpose: 'Sensor signal check', status: 'CANCELLED' },
-  { reference: 'BK-000150', user: lecturer, resourceName: 'Chemistry Lab 2', location: 'Science Block, Level 2', start: at(0, 8), end: at(0, 10), purpose: 'CH2201 practical, group A', status: 'APPROVED' },
-  { reference: 'BK-000157', user: lecturer, resourceName: 'Networking Lab', location: 'Computing Block, Level 3', start: at(3, 13), end: at(3, 16), purpose: 'Second-year networking practical', status: 'PENDING' },
-  { reference: 'BK-000134', user: lecturer, resourceName: 'Electronics Lab', location: 'Engineering Block, Level 1', start: at(-4, 9), end: at(-4, 12), purpose: 'Circuit design tutorial', status: 'COMPLETED' },
+const other: User = { fullName: 'Ruwan Jayasuriya', email: 'ruwan@example.edu', role: 'STUDENT' }
+const another: User = { fullName: 'Ishara de Silva', email: 'ishara@example.edu', role: 'LECTURER' }
+
+const reviewed = { reviewedBy: admin.fullName, reviewedAt: at(-14, 11) }
+
+function booking(number: number, user: User, resourceId: string, day: number, from: number, to: number, purpose: string, status: BookingStatus): Booking {
+  const review = status === 'APPROVED' || status === 'COMPLETED' || status === 'REJECTED' ? reviewed : {}
+  return { reference: `BK-000${number}`, user, resourceId, start: at(day, from), end: at(day, to), purpose, status, ...review }
+}
+
+export const seedBookings: Booking[] = [
+  booking(148, student, 'elec', 0, 14, 16, 'Amplifier circuit measurements', 'APPROVED'),
+  booking(152, student, 'spec', 2, 10, 11.5, 'Absorbance curves for the kinetics report', 'PENDING'),
+  booking(155, student, 'print', 5, 9, 12, 'Enclosure prototype for the final-year project', 'PENDING'),
+  booking(131, student, 'chem', -6, 13, 15, 'Titration practice', 'COMPLETED'),
+  { ...booking(127, student, 'net', -9, 9, 11, 'Routing exercise with project group', 'REJECTED'), rejectionReason: 'The lab was reserved for an examination.' },
+  booking(119, student, 'scope', -12, 15, 16, 'Sensor signal check', 'CANCELLED'),
+  booking(150, lecturer, 'chem', 0, 8, 10, 'CH2201 practical, group A', 'APPROVED'),
+  booking(157, lecturer, 'net', 3, 13, 16, 'Second-year networking practical', 'PENDING'),
+  booking(134, lecturer, 'elec', -4, 9, 12, 'Circuit design tutorial', 'COMPLETED'),
+  booking(141, other, 'chem', 0, 13, 17, 'Organic synthesis session', 'APPROVED'),
+  booking(142, another, 'elec', 0, 9, 12, 'EE1102 practical', 'APPROVED'),
+  booking(143, another, 'net', 0, 10, 13, 'Protocol analysis workshop', 'APPROVED'),
+  booking(144, other, 'scope', 0, 11, 12.5, 'Waveform capture', 'APPROVED'),
+  booking(145, other, 'spec', 0, 12, 15, 'Protein concentration assay', 'APPROVED'),
+  booking(146, another, 'print', 1, 9, 17, 'Printing demonstration parts', 'APPROVED'),
+  booking(139, other, 'scope', -1, 10, 11, 'Filter response test', 'APPROVED'),
+  booking(158, other, 'spec', 2, 10.5, 12, 'Enzyme activity readings', 'PENDING'),
 ]
-
-/** Soonest first, the order an administrator reviews them in. */
-export const pendingRequests = bookings
-  .filter((booking) => booking.status === 'PENDING')
-  .sort((a, b) => a.start.getTime() - b.start.getTime())
-
-export interface Slot {
-  from: number
-  to: number
-  pending?: boolean
-  /** Set when the slot belongs to a demo account. */
-  email?: string
-}
-
-/** Today's occupancy by resource id, in hours of the day. */
-export const todaySlots: Record<string, Slot[]> = {
-  chem: [{ from: 8, to: 10, email: lecturer.email }, { from: 13, to: 17 }],
-  elec: [{ from: 9, to: 12 }, { from: 14, to: 16, email: student.email }],
-  net: [{ from: 10, to: 13 }],
-  scope: [{ from: 11, to: 12.5 }, { from: 16, to: 18, pending: true }],
-  spec: [{ from: 8, to: 9.5 }, { from: 12, to: 15 }],
-  print: [{ from: 9, to: 18 }],
-}

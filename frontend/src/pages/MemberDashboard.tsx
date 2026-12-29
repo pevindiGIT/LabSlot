@@ -6,9 +6,9 @@ import { DayTimeline } from '../components/DayTimeline'
 import { PageLayout } from '../components/PageLayout'
 import { AsyncContent, EmptyState } from '../components/States'
 import { Stats } from '../components/Stats'
-import { bookings } from '../data/sample'
-import { formatDay } from '../lib/format'
+import { formatDay, toDateValue } from '../lib/format'
 import { useUser } from '../lib/session'
+import { useData } from '../lib/store'
 import { useSample } from '../lib/useSample'
 
 // Students and lecturers have the same permissions, so they share a layout with different wording.
@@ -22,6 +22,7 @@ export function MemberDashboard() {
   const text = wording[user.role === 'LECTURER' ? 'LECTURER' : 'STUDENT']
   // Read once when the page opens; render must stay pure.
   const [now] = useState(() => new Date())
+  const { bookings, resources } = useData()
   const { status, items, retry } = useSample(bookings.filter((booking) => booking.user.email === user.email))
   const upcoming = items
     .filter((booking) => booking.end > now && (booking.status === 'APPROVED' || booking.status === 'PENDING'))
@@ -35,7 +36,7 @@ export function MemberDashboard() {
       actions={<a href="#/resources" className={buttonClass()}>Browse resources</a>}
     >
       <Card title="Today across the labs">
-        <DayTimeline />
+        <DayTimeline resources={resources.filter((resource) => resource.status === 'ACTIVE')} day={toDateValue(now)} />
       </Card>
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title={text.list} className="lg:col-span-2" action={<a href="#/bookings" className="text-sm font-medium text-brand hover:underline">View all bookings</a>}>

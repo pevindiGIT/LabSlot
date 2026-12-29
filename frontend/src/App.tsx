@@ -9,17 +9,17 @@ import { Login } from './pages/Login'
 import { Register } from './pages/Register'
 
 /** Where the route guard sends this visitor instead, or null to stay. */
-function redirectFor(path: string, signedIn: boolean) {
-  const isAuthPage = path === 'login' || path === 'register'
+function redirectFor(section: string, signedIn: boolean) {
+  const isAuthPage = section === 'login' || section === 'register'
   if (!signedIn) return isAuthPage ? null : 'login'
-  return pages.some((page) => page.path === path) ? null : ''
+  return pages.some((page) => page.path === section) ? null : ''
 }
 
 function App() {
-  const { path } = useHashRoute()
+  const { path, section } = useHashRoute()
   const user = useSession()
-  const redirect = redirectFor(path, user !== null)
-  const page = pages.find((candidate) => candidate.path === path)
+  const redirect = redirectFor(section, user !== null)
+  const page = pages.find((candidate) => candidate.path === section)
 
   useEffect(() => {
     // replace, so Back does not return to a page that only redirects again.
@@ -29,14 +29,14 @@ function App() {
   useEffect(() => {
     if (page) document.title = `${page.label} · LabSlot`
     window.scrollTo(0, 0)
-  }, [page])
+  }, [page, path])
 
   if (redirect !== null) return null
-  if (!user) return path === 'register' ? <Register /> : <Login />
+  if (!user) return section === 'register' ? <Register /> : <Login />
   if (!page) return null
 
   return (
-    <AppShell current={path}>
+    <AppShell current={section}>
       {page.roles.includes(user.role) ? (
         <page.Page key={path} />
       ) : (

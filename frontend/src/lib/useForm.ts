@@ -26,7 +26,7 @@ export function useForm<T extends Record<string, string>>(
       name,
       value: values[name],
       error: errors[name],
-      onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         setValues({ ...values, [name]: event.target.value })
         setFailure(undefined)
       },
@@ -51,5 +51,5 @@ export function useForm<T extends Record<string, string>>(
     }
   }
 
-  return { values, setValues, field, onSubmit, pending, failure }
+  return { values, setValues, field, onSubmit, tried, pending, failure }
 }

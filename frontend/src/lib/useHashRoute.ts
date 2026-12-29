@@ -9,5 +9,7 @@ function subscribe(onChange: () => void) {
 export function useHashRoute() {
   const hash = useSyncExternalStore(subscribe, () => window.location.hash.replace(/^#\/?/, ''))
   const [path, query] = hash.split('?')
-  return { path, query: new URLSearchParams(query) }
+  // '#/resources/chem/edit' has section 'resources', id 'chem' and action 'edit'.
+  const [section = '', id, action] = path.split('/')
+  return { path, section, id, action, query: new URLSearchParams(query) }
 }

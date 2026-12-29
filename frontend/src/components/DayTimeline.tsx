@@ -1,5 +1,7 @@
-import { resources, todaySlots, type Slot } from '../data/sample'
+import type { Booking, Resource } from '../data/sample'
+import { toDateValue } from '../lib/format'
 import { useUser } from '../lib/session'
+import { useData } from '../lib/store'
 
 const OPEN = 8
 const CLOSE = 18
@@ -13,39 +15,63 @@ const kinds = {
 }
 
 const percent = (hour: number) => ((hour - OPEN) / (CLOSE - OPEN)) * 100
-const clock = (hour: number) => `${String(Math.floor(hour)).padStart(2, '0')}:${hour % 1 ? '30' : '00'}`
+const hourOf = (date: Date) => date.getHours() + date.getMinutes() / 60
+const clock = (hour: number) =>
+  `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.round((hour % 1) * 60)).padStart(2, '0')}`
 
-const active = resources.filter((resource) => resource.status === 'ACTIVE')
+interface DayTimelineProps {
+  resources: Resource[]
+  /** yyyy-mm-dd */
+  day: string
+}
 
-export function DayTimeline() {
+/** Occupancy of each resource on one day, between the opening hours. */
+export function DayTimeline({ resources, day }: DayTimelineProps) {
   const user = useUser()
-  const kindOf = (slot: Slot) => (slot.pending ? 'pending' : slot.email === user.email ? 'yours' : 'booked')
-  const describe = (slot: Slot) => `${kinds[kindOf(slot)].label}, ${clock(slot.from)} to ${clock(slot.to)}`
-  // Administrators do not book, so the legend leaves out "Your booking".
-  const legend = Object.entries(kinds).filter(([kind]) => kind !== 'yours' || user.role !== 'ADMIN')
+  const { bookings } = useData()
+  const isAdmin = user.role === 'ADMIN'
+  const mine = (booking: Booking) => booking.user.email === user.email
+
+  // Others' pending requests are visible to administrators only.
+  const shown = bookings.filter(
+    (booking) =>
+      toDateValue(booking.start) === day &&
+      (booking.status === 'APPROVED' || booking.status === 'COMPLETED' || (booking.status === 'PENDING' && (isAdmin || mine(booking)))),
+  )
+  const kindOf = (booking: Booking) => (booking.status === 'PENDING' ? 'pending' : mine(booking) ? 'yours' : 'booked')
+  const describe = (booking: Booking) => `${kinds[kindOf(booking)].label}, ${clock(hourOf(booking.start))} to ${clock(hourOf(booking.end))}`
+  const legend = Object.entries(kinds).filter(([kind]) => kind !== 'yours' || !isAdmin)
 
   return (
     <>
-      <div role="region" aria-label="Today's schedule" tabIndex={0} className="overflow-x-auto">
+      <div role="region" aria-label="Day schedule" tabIndex={0} className="overflow-x-auto">
         <div className="min-w-md sm:min-w-xl">
-          <div aria-hidden="true" className="ml-28 flex sm:ml-44 justify-between pb-2 text-xs text-muted tabular-nums">
+          <div aria-hidden="true" className="ml-28 flex justify-between pb-2 text-xs text-muted tabular-nums sm:ml-44">
             {hours.map((hour) => <span key={hour}>{clock(hour)}</span>)}
           </div>
           <ul>
-            {active.map((resource) => (
+            {resources.map((resource) => (
               <li key={resource.id} className="flex items-center border-t border-line py-1.5">
-                <span className="w-28 shrink-0 truncate pr-2 text-xs sm:w-44 sm:pr-3 sm:text-sm font-medium" title={resource.name}>{resource.name}</span>
+                <a href={`#/resources/${resource.id}`} className="w-28 shrink-0 truncate pr-2 text-xs font-medium hover:text-brand sm:w-44 sm:pr-3 sm:text-sm" title={resource.name}>
+                  {resource.name}
+                </a>
                 <ul className="relative h-7 flex-1">
-                  {(todaySlots[resource.id] ?? []).map((slot) => (
-                    <li
-                      key={slot.from}
-                      title={describe(slot)}
-                      className={`absolute inset-y-0 rounded-md ${kinds[kindOf(slot)].className}`}
-                      style={{ left: `${percent(slot.from)}%`, width: `calc(${percent(slot.to) - percent(slot.from)}% - 2px)` }}
-                    >
-                      <span className="sr-only">{describe(slot)}</span>
-                    </li>
-                  ))}
+                  {shown
+                    .filter((booking) => booking.resourceId === resource.id && hourOf(booking.start) < CLOSE && hourOf(booking.end) > OPEN)
+                    .map((booking) => {
+                      const from = Math.max(OPEN, hourOf(booking.start))
+                      const to = Math.min(CLOSE, hourOf(booking.end))
+                      return (
+                        <li
+                          key={booking.reference}
+                          title={describe(booking)}
+                          className={`absolute inset-y-0 rounded-md ${kinds[kindOf(booking)].className}`}
+                          style={{ left: `${percent(from)}%`, width: `calc(${percent(to) - percent(from)}% - 2px)` }}
+                        >
+                          <span className="sr-only">{describe(booking)}</span>
+                        </li>
+                      )
+                    })}
                 </ul>
               </li>
             ))}
