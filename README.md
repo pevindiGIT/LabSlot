@@ -1,6 +1,6 @@
 # LabSlot
 
-Laboratory and equipment reservation system. It currently supports registration, login, JWT access control and resource management.
+Laboratory and equipment reservation system. It currently supports registration, login, JWT access control, resource management and bookings.
 
 | Part     | Stack                                        |
 |----------|----------------------------------------------|
@@ -172,6 +172,103 @@ A validation failure:
 {"content": [], "page": 0, "size": 20, "totalElements": 0, "totalPages": 0}
 ```
 
+## Bookings
+
+Students and lecturers request a time slot on an `ACTIVE` resource; an admin approves or rejects it. All endpoints need a token.
+
+| Endpoint                                  | Access                | Result                        |
+|-------------------------------------------|-----------------------|-------------------------------|
+| `POST /api/bookings`                      | `STUDENT`, `LECTURER` | 201 with a `PENDING` booking  |
+| `GET /api/bookings/my`                    | any signed-in user    | own booking history           |
+| `GET /api/bookings/{id}`                  | the owner             | one booking                   |
+| `PATCH /api/bookings/{id}/cancel`         | the owner             | `CANCELLED`                   |
+| `GET /api/admin/bookings`                 | `ADMIN`               | all bookings                  |
+| `GET /api/admin/bookings/{id}`            | `ADMIN`               | one booking                   |
+| `PATCH /api/admin/bookings/{id}/approve`  | `ADMIN`               | `APPROVED`                    |
+| `PATCH /api/admin/bookings/{id}/reject`   | `ADMIN`               | `REJECTED`                    |
+| `PATCH /api/admin/bookings/{id}/complete` | `ADMIN`               | `COMPLETED`                   |
+
+Errors: 400 invalid input, 401 missing or invalid token, 403 wrong role, 404 no such booking or no such active resource, 409 overlap or action not allowed. Another user's booking is reported as 404.
+
+### Lifecycle
+
+```
+PENDING  -> APPROVED | REJECTED | CANCELLED
+APPROVED -> CANCELLED | COMPLETED
+```
+
+`REJECTED`, `CANCELLED` and `COMPLETED` are final.
+
+- Create: the start time is in the future, the end is after the start, and the slot does not overlap an `APPROVED` booking.
+- Approve: only before the start time, with the resource still `ACTIVE` and the slot still free.
+- Reject: needs a reason.
+- Cancel: a `PENDING` booking at any time, an `APPROVED` one only before it starts.
+- Complete: only an `APPROVED` booking whose end time has passed. Completion is manual.
+
+### Requests and responses
+
+`POST /api/bookings`. The owner is always the token's user.
+
+```json
+{"resourceId": "3f0c8b1e-6a4d-4c55-9a57-0f4f1f4c2b7a", "startTime": "2027-03-01T09:00:00Z",
+ "endTime": "2027-03-01T11:00:00Z", "purpose": "Titration practice"}
+```
+
+`purpose` needs 5 to 500 characters. Times are ISO-8601 with `Z` or an offset; responses use UTC.
+
+```json
+{"id": "9b2d6c1a-0e43-4f0e-9a3b-6d1c2f7e8a90", "reference": "BK-000001",
+ "resourceId": "3f0c8b1e-6a4d-4c55-9a57-0f4f1f4c2b7a", "resourceName": "Physics lab",
+ "userId": 1, "userName": "Ada Lovelace", "startTime": "2027-03-01T09:00:00Z",
+ "endTime": "2027-03-01T11:00:00Z", "purpose": "Titration practice", "status": "PENDING",
+ "reviewedBy": null, "reviewedAt": null, "rejectionReason": null,
+ "createdAt": "2027-01-15T09:30:00Z", "updatedAt": "2027-01-15T09:30:00Z"}
+```
+
+`PATCH /api/admin/bookings/{id}/reject` takes a reason of 5 to 500 characters. Approve, cancel and complete take no body.
+
+```json
+{"reason": "Lab closed for repairs"}
+```
+
+A conflict:
+
+```json
+{"title": "Conflict", "status": 409, "detail": "The resource is already booked for this time",
+ "instance": "/api/bookings"}
+```
+
+### History and filtering
+
+`GET /api/admin/bookings?status=APPROVED&resourceId=<uuid>&userId=1&from=2027-03-01T00:00:00Z&to=2027-04-01T00:00:00Z&page=0&size=20&sort=startTime,desc`
+
+- `status`, `from`, `to`: both lists. `resourceId`, `userId`: admin list only.
+- `from` and `to` select bookings that overlap that range. Write an offset's `+` as `%2B`.
+- `sort`: `startTime` (default, newest first), `endTime`, `createdAt`, `updatedAt`, `status` or `reference`.
+- `size` defaults to 20, at most 100.
+
+The response has `content`, `page`, `size`, `totalElements` and `totalPages`.
+
+### Conflict prevention
+
+Two `APPROVED` bookings for one resource never overlap. A booking occupies `[startTime, endTime)`, so one may start when another ends. `PENDING` bookings may overlap each other.
+
+Every booking change runs in a `READ COMMITTED` transaction that first locks the resource row (`SELECT ... FOR NO KEY UPDATE`) and only then reads bookings. Changes for one resource therefore run one at a time, and each sees what the previous one committed. Other resources are not blocked.
+
+The guarantee lives in the application: there is no database exclusion constraint, so SQL written directly against the table can bypass it. A resource is booked as a whole, whatever its `quantity` or `capacity`.
+
+## Tests
+
+With the database running:
+
+```sh
+cd backend
+./mvnw test                                   # all unit and integration tests
+./mvnw test -Dtest=BookingConcurrencyTests    # concurrency tests only
+```
+
+The concurrency tests commit real rows to the configured database and delete them afterwards. To use a separate database, create it and set `DB_NAME`.
+
 ## Access control
 
 | Endpoint                  | Access              |
@@ -211,6 +308,7 @@ backend/src/main/java/com/labslot/
   auth/     registration and login
   security/ JWT creation, validation and request filter
   resource/ labs and equipment
+  booking/  booking requests, review and conflict prevention
   health/   GET /api/health
 frontend/src/
 ```

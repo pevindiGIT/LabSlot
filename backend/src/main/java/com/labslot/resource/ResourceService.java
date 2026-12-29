@@ -6,11 +6,11 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
+import com.labslot.common.PageRequests;
+
 import jakarta.persistence.criteria.Predicate;
 
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -90,23 +90,7 @@ public class ResourceService {
 			}
 			return cb.and(predicates.toArray(Predicate[]::new));
 		};
-		return ResourcePage.from(resources.findAll(filter, checked(pageable)));
-	}
-
-	/** Rejects input that would otherwise fail inside the query, and makes the order stable across pages. */
-	private static Pageable checked(Pageable pageable) {
-		if (pageable.getOffset() > Integer.MAX_VALUE) {
-			throw badRequest("Page number is too large");
-		}
-		List<Sort.Order> orders = new ArrayList<>();
-		for (Sort.Order order : pageable.getSort()) {
-			if (!SORTABLE.contains(order.getProperty())) {
-				throw badRequest("Sorting is supported only by: " + String.join(", ", SORTABLE.stream().sorted().toList()));
-			}
-			orders.add(new Sort.Order(order.getDirection(), order.getProperty()));
-		}
-		orders.add(Sort.Order.asc("id"));
-		return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(orders));
+		return ResourcePage.from(resources.findAll(filter, PageRequests.checked(pageable, SORTABLE)));
 	}
 
 	private static boolean hasText(String value) {
