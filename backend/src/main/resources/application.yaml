@@ -1,6 +1,14 @@
 spring:
   application:
     name: LabSlot
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+  jackson:
+    deserialization:
+      # Otherwise 2.5 is silently truncated to 2.
+      accept-float-as-int: false
   datasource:
     # Defaults are for local development only; they match compose.yaml.
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5435}/${DB_NAME:labslot}

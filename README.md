@@ -1,6 +1,6 @@
 # LabSlot
 
-Laboratory and equipment reservation system. It currently supports user registration; It currently supports registration, login and JWT access control.
+Laboratory and equipment reservation system. It currently supports registration, login, JWT access control and resource management.
 
 | Part     | Stack                                        |
 |----------|----------------------------------------------|
@@ -100,6 +100,78 @@ An unknown email and a wrong password both return the same 401. Invalid input re
 
 `GET /api/auth/me` returns the signed-in user (`id`, `fullName`, `email`, `role`, `createdAt`). Without a valid token it returns 401.
 
+## Resources
+
+A resource is a lab or a piece of equipment. Admins create and edit resources and switch them between `ACTIVE` and `INACTIVE`. There is no delete. All endpoints need a token.
+
+| Endpoint                                 | Access             | Result                               |
+|------------------------------------------|--------------------|--------------------------------------|
+| `GET /api/resources`                     | any signed-in user | `ACTIVE` resources                   |
+| `GET /api/resources/{id}`                | any signed-in user | one `ACTIVE` resource, otherwise 404 |
+| `POST /api/admin/resources`              | `ADMIN`            | 201 with the new `ACTIVE` resource   |
+| `PUT /api/admin/resources/{id}`          | `ADMIN`            | replaces the details, not the status |
+| `PATCH /api/admin/resources/{id}/status` | `ADMIN`            | activates or deactivates             |
+| `GET /api/admin/resources`               | `ADMIN`            | resources of any status              |
+| `GET /api/admin/resources/{id}`          | `ADMIN`            | one resource of any status           |
+
+Errors: 400 invalid input, 401 missing or invalid token, 403 not an admin, 404 no such resource. Names need not be unique.
+
+### Create or update
+
+```json
+{"name": "Physics lab", "description": "Optics benches", "type": "LAB",
+ "location": "Block A, Room 2", "capacity": 30, "quantity": 1}
+```
+
+| Field         | Rule                             |
+|---------------|----------------------------------|
+| `name`        | required, at most 100 characters |
+| `description` | optional, at most 1000           |
+| `type`        | `LAB` or `EQUIPMENT`             |
+| `location`    | required, at most 150            |
+| `capacity`    | optional, whole number above 0   |
+| `quantity`    | required, whole number above 0   |
+
+`PUT` replaces every field, so an omitted optional field is cleared.
+
+The response:
+
+```json
+{"id": "3f0c8b1e-6a4d-4c55-9a57-0f4f1f4c2b7a", "name": "Physics lab", "description": "Optics benches",
+ "type": "LAB", "location": "Block A, Room 2", "capacity": 30, "quantity": 1, "status": "ACTIVE",
+ "createdAt": "2026-01-15T09:30:00Z", "updatedAt": "2026-01-15T09:30:00Z"}
+```
+
+A validation failure:
+
+```json
+{"title": "Bad Request", "status": 400, "detail": "Invalid request content.",
+ "instance": "/api/admin/resources", "errors": {"quantity": "must be greater than 0"}}
+```
+
+### Change status
+
+`PATCH /api/admin/resources/{id}/status`
+
+```json
+{"status": "INACTIVE"}
+```
+
+### List, search and filter
+
+`GET /api/resources?type=EQUIPMENT&location=Block%20A&keyword=scope&page=0&size=20&sort=name,asc`
+
+- `type`: `LAB` or `EQUIPMENT`.
+- `location`: the whole location, ignoring case.
+- `keyword`: part of the name or description, ignoring case.
+- `status`: `ACTIVE` or `INACTIVE`, admin list only.
+- `page` starts at 0. `size` defaults to 20, at most 100.
+- `sort`: `name` (default), `type`, `location`, `capacity`, `quantity`, `status`, `createdAt` or `updatedAt`, with optional `,asc` or `,desc`.
+
+```json
+{"content": [], "page": 0, "size": 20, "totalElements": 0, "totalPages": 0}
+```
+
 ## Access control
 
 | Endpoint                  | Access              |
@@ -138,6 +210,7 @@ backend/src/main/java/com/labslot/
   user/     User entity, roles and repository
   auth/     registration and login
   security/ JWT creation, validation and request filter
+  resource/ labs and equipment
   health/   GET /api/health
 frontend/src/
 ```
