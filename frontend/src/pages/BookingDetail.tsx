@@ -43,7 +43,7 @@ export function BookingDetail({ id }: { id: string }) {
                     .map(([term, value]) => (
                       <div key={term} className="contents">
                         <dt className="text-sm text-muted">{term}</dt>
-                        <dd className="min-w-0 text-sm break-words">{value}</dd>
+                        <dd className="min-w-0 text-sm">{value}</dd>
                       </div>
                     ))}
                 </dl>

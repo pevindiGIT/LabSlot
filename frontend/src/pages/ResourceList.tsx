@@ -99,11 +99,11 @@ export function ResourceList() {
                   <Badge tone="brand">{resource.type === 'LAB' ? 'Lab' : 'Equipment'}</Badge>
                   {resource.status === 'INACTIVE' && <Badge>Inactive</Badge>}
                 </div>
-                <h2 className="mt-3 font-semibold break-words">
+                <h2 className="mt-3 font-semibold">
                   {/* The pseudo-element makes the whole card clickable. */}
                   <a href={`#/resources/${resource.id}`} className="after:absolute after:inset-0 focus-visible:outline-none">{resource.name}</a>
                 </h2>
-                <p className="mt-1 text-sm break-words text-muted">{resource.description}</p>
+                <p className="mt-1 text-sm text-muted">{resource.description}</p>
                 <ul className="mt-4 space-y-1.5 text-sm">
                   <li className="flex items-center gap-2">
                     <MapPin aria-hidden="true" className="size-4 shrink-0 text-muted" />

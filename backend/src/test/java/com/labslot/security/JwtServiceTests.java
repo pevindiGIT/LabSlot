@@ -18,6 +18,7 @@ import com.labslot.user.User;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -96,6 +97,28 @@ class JwtServiceTests {
 				.claim("role", "STUDENT").build();
 		String token = encoder
 				.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+				.getTokenValue();
+
+		assertThatThrownBy(() -> serviceAt(NOW).parse(token)).isInstanceOf(JwtException.class);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "HS256, someone-else, STUDENT", "HS256, labslot, ROOT", "HS384, labslot, STUDENT" })
+	void rejectsCorrectlySignedTokenWithWrongIssuerRoleOrAlgorithm(MacAlgorithm algorithm, String issuer,
+			String role) {
+		NimbusJwtEncoder encoder = NimbusJwtEncoder
+				.withSecretKey(new SecretKeySpec((SECRET + SECRET).getBytes(StandardCharsets.UTF_8), 0,
+						SECRET.length(), "HmacSHA256"))
+				.build();
+		if (algorithm != MacAlgorithm.HS256) {
+			encoder = NimbusJwtEncoder
+					.withSecretKey(new SecretKeySpec((SECRET + SECRET).getBytes(StandardCharsets.UTF_8), "HmacSHA384"))
+					.algorithm(algorithm)
+					.build();
+		}
+		JwtClaimsSet claims = JwtClaimsSet.builder().issuer(issuer).subject("ada@example.com")
+				.claim("role", role).expiresAt(NOW.plus(HOUR)).build();
+		String token = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(algorithm).build(), claims))
 				.getTokenValue();
 
 		assertThatThrownBy(() -> serviceAt(NOW).parse(token)).isInstanceOf(JwtException.class);

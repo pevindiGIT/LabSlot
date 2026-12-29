@@ -22,6 +22,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
 /** Admin-only endpoints go under /api/admin/** or use {@code @PreAuthorize("hasRole('ADMIN')")}. */
 @Configuration
@@ -37,6 +38,11 @@ public class SecurityConfig {
 				.csrf(csrf -> csrf.disable())
 				.logout(logout -> logout.disable())
 				.requestCache(cache -> cache.disable())
+				// On top of Spring's defaults (no-store, nosniff, frame denial, HSTS over HTTPS). The API serves
+				// only JSON, so nothing may be loaded or framed.
+				.headers(headers -> headers
+						.contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'"))
+						.referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER)))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(requests -> requests
 						// Lets error responses keep their own status instead of becoming 401.

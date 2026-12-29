@@ -84,7 +84,7 @@ export function ResourceDetail({ id }: { id: string }) {
                   <dt className="text-muted">Type</dt>
                   <dd>{resource.type === 'LAB' ? 'Lab' : 'Equipment'}</dd>
                   <dt className="text-muted">Location</dt>
-                  <dd className="break-words">{resource.location}</dd>
+                  <dd>{resource.location}</dd>
                   <dt className="text-muted">Capacity</dt>
                   <dd>{resource.capacity ? `${resource.capacity} people` : 'Not applicable'}</dd>
                   <dt className="text-muted">Quantity</dt>

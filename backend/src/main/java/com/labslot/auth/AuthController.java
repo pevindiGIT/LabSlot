@@ -2,6 +2,7 @@ package com.labslot.auth;
 
 import com.labslot.security.AuthenticatedUser;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
@@ -23,8 +24,11 @@ public class AuthController {
 
 	private final CurrentUserService currentUserService;
 
+	private final LoginThrottle loginThrottle;
+
 	public AuthController(RegistrationService registrationService, LoginService loginService,
-			CurrentUserService currentUserService) {
+			CurrentUserService currentUserService, LoginThrottle loginThrottle) {
+		this.loginThrottle = loginThrottle;
 		this.registrationService = registrationService;
 		this.loginService = loginService;
 		this.currentUserService = currentUserService;
@@ -37,8 +41,11 @@ public class AuthController {
 	}
 
 	@PostMapping("/login")
-	public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-		return loginService.login(request);
+	public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+		loginThrottle.attempt(request.email(), http.getRemoteAddr());
+		LoginResponse response = loginService.login(request);
+		loginThrottle.succeeded(request.email(), http.getRemoteAddr());
+		return response;
 	}
 
 	@GetMapping("/me")

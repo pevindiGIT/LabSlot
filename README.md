@@ -96,6 +96,8 @@ A successful login returns 200:
 
 An unknown email and a wrong password both return the same 401. Invalid input returns 400.
 
+After 5 attempts in 15 minutes without a success, for one email from one client address, further attempts return 429 with a `Retry-After` header. A successful login resets the count.
+
 ## Current user
 
 `GET /api/auth/me` returns the signed-in user (`id`, `fullName`, `email`, `role`, `createdAt`). Without a valid token it returns 401.
@@ -112,7 +114,7 @@ docker compose exec postgres psql -U labslot -d labslot -c "UPDATE users SET rol
 
 The app keeps the access token in `sessionStorage`, so it lasts until the tab closes or the token expires (60 minutes), and then asks you to sign in again. There is no refresh token and no logout endpoint: signing out discards the token in the browser.
 
-The frontend calls relative `/api` URLs and the backend sends no CORS headers. In production, serve both from one origin, with a reverse proxy sending `/api` to the backend. Add a Content Security Policy there, because scripts on the page can read the token.
+The frontend calls relative `/api` URLs and the backend sends no CORS headers. In production, serve both from one origin, with a reverse proxy sending `/api` to the backend.
 
 ## Availability
 
@@ -293,6 +295,19 @@ cd backend
 
 The concurrency tests commit real rows to the configured database and delete them afterwards. To use a separate database, create it and set `DB_NAME`.
 
+### End-to-end tests
+
+Playwright drives the built frontend against a real backend. It needs JDK 21 in `JAVA_HOME`, the database container running, and ports 8081 and 4174 free.
+
+```sh
+cd frontend
+npm install
+npx playwright install chromium   # once
+npm run test:e2e
+```
+
+Each run drops and recreates the `labslot_e2e` database. Your development data is not touched. After a failure, `npx playwright show-report` opens the report with traces.
+
 ## Access control
 
 | Endpoint                  | Access              |
@@ -304,6 +319,45 @@ The concurrency tests commit real rows to the configured database and delete the
 | everything else           | any signed-in user  |
 
 Send the token as `Authorization: Bearer <token>`. Tokens last 60 minutes. The user's role is read from the database on each request.
+
+## Production with Docker
+
+`compose.prod.yaml` builds and runs the whole application: PostgreSQL, the backend, and nginx serving the frontend and forwarding `/api`. It uses its own database volume, separate from development.
+
+```sh
+cp .env.example .env.prod      # then fill in DB_PASSWORD and JWT_SECRET
+docker compose --env-file .env.prod -f compose.prod.yaml up -d --build --wait
+```
+
+Open http://localhost:8088. Only that port is published, and only on this machine.
+
+To promote a registered user to administrator:
+
+```sh
+docker compose --env-file .env.prod -f compose.prod.yaml exec postgres psql -U labslot -d labslot -c "UPDATE users SET role = 'ADMIN' WHERE email = 'you@example.edu';"
+```
+
+Stop it with `docker compose --env-file .env.prod -f compose.prod.yaml down`. Adding `-v` also deletes the data. The image build does not run tests, so run them first. There are no automated backups.
+
+## Security
+
+- Passwords are stored as BCrypt hashes. Login attempts are throttled (see Log in).
+- Tokens are HS256, checked for signature, issuer and expiry with no clock skew. The role comes from the database, not the token.
+- API responses carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Referrer-Policy: no-referrer` and Spring Security's default headers.
+- The production build of the frontend sets a Content Security Policy in a `<meta>` tag, and nginx in the Docker setup sends it as a header with `frame-ancestors 'none'`. The dev server does neither.
+- No CORS origins are allowed.
+
+Before deploying:
+
+- Serve over HTTPS. The Docker setup speaks plain HTTP, so put a TLS proxy in front of it, with HSTS.
+- Set `JWT_SECRET` and a strong `DB_PASSWORD`. The default password is for local development only.
+
+Known limits:
+
+- A token cannot be revoked before it expires.
+- Registration answers 409 for an email that exists, and is not rate limited.
+- Login throttling is held in memory by each backend process. The Docker setup passes the client address through nginx. Behind a further proxy, such as a TLS proxy, every client has that proxy's address, so it effectively limits per email, and someone can lock another person out for 15 minutes.
+- There is no limit on pending bookings per user.
 
 ## Configuration
 
@@ -317,6 +371,8 @@ The defaults are for local development only.
 | `DB_NAME`     | `labslot`   | backend, Compose   |
 | `DB_USERNAME` | `labslot`   | backend, Compose   |
 | `DB_PASSWORD` | `labslot`   | backend, Compose   |
+
+`compose.prod.yaml` has no default for `JWT_SECRET` or `DB_PASSWORD` and refuses to start without them. It also reads `WEB_PORT` (default 8088).
 
 Compose reads a `.env` file in the project root, but the backend does not. If you override a value, set it as an environment variable in your shell so that both see it.
 

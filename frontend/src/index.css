@@ -49,6 +49,8 @@
 @layer base {
   body {
     @apply bg-page text-ink antialiased;
+    /* Names, locations and purposes are free text, so one unbroken word must not widen the page. */
+    overflow-wrap: anywhere;
   }
 
   :focus-visible {

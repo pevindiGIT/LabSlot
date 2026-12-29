@@ -92,6 +92,21 @@ class LoginIntegrationTests {
 	}
 
 	@Test
+	void repeatedFailuresAreThrottledEvenForTheRightPassword() {
+		// Its own email: the counts outlive the test's transaction.
+		String email = "throttle-test@example.invalid";
+		users.saveAndFlush(new User("Test User", email, storedHash, Role.STUDENT));
+		for (int attempt = 0; attempt < 5; attempt++) {
+			assertThat(login(email, "wrong-password1")).hasStatus(401);
+		}
+
+		MvcTestResult result = login(email.toUpperCase(), "secret123");
+
+		assertThat(result).hasStatus(429).containsHeader("Retry-After");
+		assertThat(result).bodyText().doesNotContain("accessToken");
+	}
+
+	@Test
 	void missingFieldsReturnBadRequest() {
 		MvcTestResult result = login("{}");
 
